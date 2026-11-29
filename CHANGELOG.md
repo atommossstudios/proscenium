@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.1.0] — 2026-11-29
+
 ### Added
 
 - Entrance animations: `@anim type`, `@anim slide`, `@anim draw`, `@anim grow`,
@@ -13,7 +17,15 @@ All notable changes to this project are documented here. The format follows
   bare shorthands such as `@typewriter`, `@glide` and `@zoomin`. Effects work
   per slide, per reveal step and on Kitty image placements. `animation:` front
   matter and `--animation` / `--animation-time` set the defaults.
-- `impossible.md`: a 15-slide demo deck built around the new animations.
+- Cascading entrances: `stagger=` / `animation_stagger=` delays neighbouring
+  rows, with soft spring easing for translations and centre-out zooms. Slower
+  durations make each object's arrival readable in a live room.
+- Self-running shows: `autoplay: true`, per-slide `hold=`, the `v` toggle and
+  `--autoplay`, `--no-autoplay`, `--autoplay-hold`. The player walks reveal
+  builds, pauses on each finished slide and stops on the final frame.
+- `impossible.md`: a 16-slide, self-running demo show — typed title, drawn
+  frames, spring-loaded columns, flying PNGs, blooming Braille charts and a
+  deterministic spark finale.
 - Short directive syntax: `@reveal items`, `@slide layout=title`, the tag
   spelling `<uv slide layout=title>` / `uv<title="skibdi">`, and `q` closers
   such as `@qnotes`, `@qcolumns` and `@qborder`. The original `<!-- ... -->`

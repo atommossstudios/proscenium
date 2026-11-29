@@ -233,9 +233,11 @@ def _normalize_short_directives(text: str) -> str:
         kind, body, closing = found
         if kind in _ANIMATION_SHORTCUTS:
             value = _ANIMATION_SHORTCUTS[kind]
-            timing = f" animation_time={body}" if re.fullmatch(
-                r"\d+(?:\.\d+)?", body) else ""
-            body = f"animation={value}{timing}"
+            if re.fullmatch(r"\d+(?:\.\d+)?", body):
+                options = f"animation_time={body}"
+            else:
+                options = body
+            body = f"animation={value} {options}".strip()
             kind = "animation"
         alias = DIRECTIVE_ALIASES.get(kind, kind)
         if alias.startswith("end"):
@@ -421,6 +423,13 @@ def parse_directive(comment: str) -> Optional[tuple[str, dict[str, str]]]:
             or opts.get("duration")
         if timing:
             result["animation_time"] = str(timing)
+        stagger = opts.get("animation_stagger") or opts.get("stagger") \
+            or opts.get("gap")
+        if stagger is not None:
+            result["animation_stagger"] = str(stagger)
+        hold = opts.get("hold")
+        if hold is not None:
+            result["hold"] = str(hold)
         return kind, result
     if kind == "reveal":
         # Accept <!-- reveal --> (auto), <!-- reveal: 2 -->,

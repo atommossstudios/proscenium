@@ -61,6 +61,16 @@ def build_parser() -> argparse.ArgumentParser:
                         "slide-right, rise, drop, grow, pop, draw or spark")
     p.add_argument("--animation-time", metavar="SECONDS",
                    help="entrance duration in seconds (default 0.55)")
+    p.add_argument("--animation-stagger", metavar="FRACTION",
+                   help="delay between successive rows (default 0.035)")
+    autoplay = p.add_mutually_exclusive_group()
+    autoplay.add_argument("--autoplay", action="store_true", default=None,
+                          help="advance the show automatically")
+    autoplay.add_argument("--no-autoplay", action="store_false",
+                          dest="autoplay",
+                          help="ignore the deck's autoplay setting")
+    p.add_argument("--autoplay-hold", metavar="SECONDS",
+                   help="pause after each slide in autoplay (default 2.0)")
     p.add_argument("--compare", nargs=2, type=int, metavar=("A", "B"),
                    help="compare two slides by number (opens compare view, "
                         "or dumps just that comparison with --dump)")
@@ -102,10 +112,16 @@ def main(argv: Optional[list[str]] = None) -> int:
                         transition=args.transition,
                         transition_time=args.transition_time,
                         animation=args.animation,
-                        animation_time=args.animation_time)
+                        animation_time=args.animation_time,
+                        animation_stagger=args.animation_stagger,
+                        autoplay=args.autoplay,
+                        autoplay_hold=args.autoplay_hold)
     return tui.run(path, args.theme, footer, math_italic, args.math_engine,
                    args.size, width_setting=args.width, fit=args.fit,
                    transition=args.transition,
                    transition_time=args.transition_time, compare=compare,
                    animation=args.animation,
-                   animation_time=args.animation_time)
+                   animation_time=args.animation_time,
+                   animation_stagger=args.animation_stagger,
+                   autoplay=args.autoplay,
+                   autoplay_hold=args.autoplay_hold)

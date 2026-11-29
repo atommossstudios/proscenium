@@ -388,6 +388,7 @@ HELP_ROWS: tuple[tuple[str, str, str, str], ...] = (
     ("tab", "switch compare pane", "tab", "pane"),
     ("x", "swap compare panes", "x", "swap"),
     ("a", "toggle motion and transitions", "a", "anim"),
+    ("v", "toggle self-running show", "v", "auto"),
     ("b", "blank the screen", "b", "blank"),
     ("t", "cycle theme", "t", "theme"),
     ("r", "reload the file", "r", "reload"),

@@ -75,6 +75,31 @@ def ease_out_back(t: float) -> float:
     return 1.0 + (c + 1.0) * (t - 1.0) ** 3 + c * (t - 1.0) ** 2
 
 
+def ease_out_soft_back(t: float) -> float:
+    """A gentler overshoot for translations: a few cells, then settle."""
+
+    t = max(0.0, min(1.0, t))
+    c = 0.85
+    return 1.0 + (c + 1.0) * (t - 1.0) ** 3 + c * (t - 1.0) ** 2
+
+
+def _delayed_t(progress: float, order: int, max_order: int,
+               stagger: float) -> float:
+    """Per-row progress for a cascading entrance.
+
+    ``stagger`` is the delay between neighbouring rows as a fraction of the
+    whole effect.  The total spread is capped at half the duration so the last
+    row still has time to arrive.
+    """
+
+    t = max(0.0, min(1.0, progress))
+    if stagger <= 0 or max_order <= 0:
+        return t
+    spread = min(stagger * max_order, 0.5)
+    step = spread / max_order
+    return max(0.0, min(1.0, (t - order * step) / (1.0 - spread)))
+
+
 def _blank(width: int, theme: Theme) -> Text:
     return Text(" " * max(0, width), style=theme.on())
 
@@ -162,25 +187,28 @@ def _shift_horizontal(line: Text, dx: int, width: int, theme: Theme) -> Text:
 
 def _slide(lines: Sequence[Text], progress: float, theme: Theme,
            width: int, height: int, direction: str,
-           changed: Optional[list[bool]]) -> list[Text]:
-    """Move the frame in from a side or edge with cubic easing."""
+           changed: Optional[list[bool]], stagger: float) -> list[Text]:
+    """Move rows in from off-stage with a slight spring and a cascading delay."""
 
-    p = ease_out_cubic(progress)
-    dx = dy = 0
-    if direction == "slide":
-        dx = -int(round((1.0 - p) * width))
-    elif direction == "slide-right":
-        dx = int(round((1.0 - p) * width))
-    elif direction == "rise":
-        dy = int(round((1.0 - p) * height))
-    elif direction == "drop":
-        dy = -int(round((1.0 - p) * height))
     source = [line if i < len(lines) else _blank(width, theme)
               for i, line in enumerate(lines)]
     while len(source) < height:
         source.append(_blank(width, theme))
     out: list[Text] = []
     for y in range(height):
+        # Bottom rows lead a rise; top rows lead a drop or a horizontal slide.
+        order = height - 1 - y if direction == "rise" else y
+        local = ease_out_soft_back(
+            _delayed_t(progress, order, height - 1, stagger))
+        dx = dy = 0
+        if direction == "slide":
+            dx = -int(round((1.0 - local) * width))
+        elif direction == "slide-right":
+            dx = int(round((1.0 - local) * width))
+        elif direction == "rise":
+            dy = int(round((1.0 - local) * height))
+        elif direction == "drop":
+            dy = -int(round((1.0 - local) * height))
         sy = y - dy
         if not 0 <= sy < len(source):
             out.append(_blank(width, theme))
@@ -195,41 +223,46 @@ def _slide(lines: Sequence[Text], progress: float, theme: Theme,
 
 def _zoom(lines: Sequence[Text], progress: float, theme: Theme,
           width: int, height: int, spring: bool,
-          changed: Optional[list[bool]]) -> list[Text]:
+          changed: Optional[list[bool]], stagger: float) -> list[Text]:
     """Expand a central window outward, like a camera pushing in."""
 
-    p = min(1.0, max(0.0, ease_out_back(progress) if spring
-                     else ease_out_cubic(progress)))
-    half_h = max(1, int(round(p * height / 2)))
-    half_w = max(1, int(round(p * width / 2)))
     cy, cx = (height - 1) / 2, (width - 1) / 2
-    top, bottom = math.floor(cy - half_h), math.ceil(cy + half_h)
-    left, right = math.floor(cx - half_w), math.ceil(cx + half_w)
+    max_order = max(1, math.ceil(cy))
     out: list[Text] = []
     for y in range(height):
+        order = int(round(abs(y - cy)))
+        local = _delayed_t(progress, order, max_order, stagger)
+        p = min(1.0, max(0.0, ease_out_back(local) if spring
+                         else ease_out_cubic(local)))
+        half_h = max(1, int(round(p * height / 2)))
+        half_w = max(1, int(round(p * width / 2)))
+        top, bottom = math.floor(cy - half_h), math.ceil(cy + half_h)
+        left, right = math.floor(cx - half_w), math.ceil(cx + half_w)
         if not top <= y <= bottom or (changed is not None
                                       and not changed[min(y, len(lines) - 1)]):
             out.append(_blank(width, theme))
             continue
         line = lines[y] if y < len(lines) else _blank(width, theme)
         piece = _slice(line, left, right + 1)
-        if spring and 0.55 < progress < 0.85 and line.cell_len:
+        if spring and 0.55 < local < 0.85 and line.cell_len:
             piece.stylize(f"on {theme.accent2}")
         out.append(_fit(piece, width, theme))
     return out
 
 
 def _draw(lines: Sequence[Text], progress: float, theme: Theme,
-          width: int, changed: Optional[list[bool]]) -> list[Text]:
+          width: int, changed: Optional[list[bool]],
+          stagger: float) -> list[Text]:
     """Sweep a bright drawing head across each row, left to right."""
 
-    p = ease_out_cubic(progress)
-    edge = int(round(p * width))
     out: list[Text] = []
+    count = max(1, len(lines) - 1)
     for i, line in enumerate(lines):
         if changed is not None and not changed[i]:
             out.append(_fit(line.copy(), width, theme))
             continue
+        local = ease_out_cubic(_delayed_t(progress, i, count, stagger))
+        edge = int(round(local * width))
         piece = _slice(line, 0, edge)
         if 0 < edge < width and line.cell_len:
             piece.append(Text("▏", style=f"bold {theme.accent2}"))
@@ -238,15 +271,17 @@ def _draw(lines: Sequence[Text], progress: float, theme: Theme,
 
 
 def _spark(lines: Sequence[Text], progress: float, theme: Theme,
-           width: int, changed: Optional[list[bool]]) -> list[Text]:
+           width: int, changed: Optional[list[bool]],
+           stagger: float) -> list[Text]:
     """Pop individual cells in with a deterministic, shimmering order."""
 
-    p = ease_in_out_cubic(progress)
     out: list[Text] = []
+    count = max(1, len(lines) - 1)
     for y, line in enumerate(lines):
         if changed is not None and not changed[y]:
             out.append(_fit(line.copy(), width, theme))
             continue
+        p = ease_in_out_cubic(_delayed_t(progress, y, count, stagger))
         piece = Text(style=theme.on())
         x = 0
         pos = 0
@@ -328,7 +363,8 @@ def animate_frame(old: Sequence[Text], new: Sequence[Text], progress: float,
                   kind: str, theme: Theme, width: int, height: int,
                   old_placements: Optional[Sequence[Placement]] = None,
                   placements: Optional[Sequence[Placement]] = None,
-                  reveal: bool = False) -> tuple[list[Text], list[Placement]]:
+                  reveal: bool = False,
+                  stagger: float = 0.0) -> tuple[list[Text], list[Placement]]:
     """Return an intermediate frame for *kind* at ``progress`` (0…1).
 
     With ``reveal=True`` only rows that changed since *old* animate in; the
@@ -347,23 +383,26 @@ def animate_frame(old: Sequence[Text], new: Sequence[Text], progress: float,
 
     if kind == "fade":
         lines = []
+        count = max(1, len(fresh) - 1)
         for i, line in enumerate(fresh):
             if changed is None or changed[i]:
+                local = ease_out_cubic(_delayed_t(t, i, count, stagger))
                 lines.append(_fit(
-                    dim_line(line, 1.0 - ease_out_cubic(t), theme.bg),
-                    width, theme))
+                    dim_line(line, 1.0 - local, theme.bg), width, theme))
             else:
                 lines.append(_fit(line, width, theme))
     elif kind == "type":
         lines = _typewriter(fresh, t, theme, width, changed)
     elif kind in ("slide", "slide-right", "rise", "drop"):
-        lines = _slide(fresh, t, theme, width, height, kind, changed)
+        lines = _slide(fresh, t, theme, width, height, kind, changed,
+                       stagger)
     elif kind in ("grow", "pop"):
-        lines = _zoom(fresh, t, theme, width, height, kind == "pop", changed)
+        lines = _zoom(fresh, t, theme, width, height, kind == "pop", changed,
+                      stagger)
     elif kind == "draw":
-        lines = _draw(fresh, t, theme, width, changed)
+        lines = _draw(fresh, t, theme, width, changed, stagger)
     else:  # spark
-        lines = _spark(fresh, t, theme, width, changed)
+        lines = _spark(fresh, t, theme, width, changed, stagger)
 
     shaped = _placement_frame(kind, t, theme, width, height,
                               fresh_placements, old_placements, reveal)

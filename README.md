@@ -61,12 +61,17 @@ control in one 56-slide deck — run:
 python3 -m proscenium showcase.md
 ```
 
-And for the loud one — a 15-slide, character-typed, draw-on, fly-in,
-spring-loaded demo of everything the animation engine can do:
+And for the loud one — a 16-slide, self-running show that types itself, draws
+its own frames, flies images across the stage and blooms a Braille pie chart:
 
 ```sh
 proscenium impossible.md
 ```
+
+It plays automatically. Press `v` at any moment to take the controls back;
+`--no-autoplay` opens it in manual mode. The pacing, cascades and per-slide
+holds all live in the deck's front matter, so you can steal the timing for your
+own show.
 
 Installed wheels ship all four example decks and `assets/demo.png` under
 `<prefix>/share/doc/proscenium/`; a source checkout has them at the repository
@@ -473,9 +478,11 @@ stage — character by character, object by object:
 
 `@anim NAME`, `@slide animation=NAME`, `animation:` in front matter and
 `--animation NAME` all select an effect. `time=`/`animation_time=` set the
-duration in seconds (default `0.55`; reveal steps use 60% of it). Bare
-directives such as `@typewriter`, `@glide`, `@zoomin` and `@spark` are
-shorthands.
+duration in seconds (default `0.55`; reveal steps use 65% of it).
+`stagger=`/`animation_stagger=` is the delay between neighbouring rows, as a
+fraction of the effect (default `0.035`; `0.05`–`0.09` gives a strong cascade).
+Bare directives such as `@typewriter`, `@glide time=1.2 stagger=0.06`,
+`@zoomin` and `@spark` are shorthands.
 
 | Effect | What arrives |
 |:-------|:-------------|
@@ -494,6 +501,34 @@ objects entering a fixed stage. Kitty images and LaTeX placements travel and
 scale with the text frame in graphics-capable terminals; other terminals get
 the same motion on the proportional placeholder boxes. `--dump` always shows
 the finished frame, and `a` turns all motion off for the session.
+
+#### Self-running shows
+
+Put the show on autopilot with `autoplay: true` in front matter, the `v` key,
+or `--autoplay`. After each entrance finishes the player holds the stage,
+steps through every `@reveal`, then moves to the next slide. It stops on the
+last frame instead of looping.
+
+```markdown
+---
+animation_stagger: 0.05
+autoplay: true
+hold: 2.6
+---
+
+@slide animation=type time=2.4
+
+# IMPOSSIBLE
+
+@slide animation=pop time=1.5 hold=3.4
+
+## A longer pause for the big reveal
+```
+
+`hold:` is the pause in seconds after a slide's final build; intermediate
+reveal steps get 55% of it. `--autoplay-hold SECONDS` overrides the default,
+and `--no-autoplay` disables even a deck-level setting. `v` toggles at runtime
+and restarts a finished show from the top.
 
 `@toc` (aliases `agenda`, `outline`) renders an agenda of slide titles
 with the current slide marked. `start=` skips leading slides and `max=` limits
@@ -562,7 +597,8 @@ when you ask for it with `--math-engine unicode` / `math_engine: unicode`.
 | `c` | toggle two-slide compare view |
 | `tab` | switch which compare pane is focused |
 | `x` | swap the two compare panes |
-| `a` | toggle transitions |
+| `a` | toggle motion and transitions |
+| `v` | toggle the self-running show |
 | `b` | blank the screen (any key returns) |
 | `t` | cycle theme |
 | `r` | reload the file from disk |
@@ -586,6 +622,8 @@ proscenium DECK.md [--theme NAME] [--no-footer] [--math-upright]
                [--math-engine auto|latex|unicode] [--width WIDTH] [--fit|--no-fit]
                [--transition NAME] [--transition-time SECONDS]
                [--animation NAME] [--animation-time SECONDS]
+               [--animation-stagger FRACTION]
+               [--autoplay|--no-autoplay] [--autoplay-hold SECONDS]
                [--compare A B]
 proscenium DECK.md --list
 proscenium DECK.md --dump [--size 100x30] [--width WIDTH] [--fit|--no-fit]
@@ -614,9 +652,12 @@ override `fit:` and control whether spacing and visuals are squeezed to reduce
 scrolling. Both keys work in the live player too (`w` and `f`).
 
 `--transition NAME` and `--transition-time SECONDS` override the deck's
-transition settings. `--animation NAME` and `--animation-time SECONDS` do the
-same for entrance animations; use `--animation none` to keep only transitions.
-`--compare A B` opens the interactive comparator on any
+transition settings. `--animation NAME`, `--animation-time SECONDS` and
+`--animation-stagger FRACTION` do the same for entrance animations; use
+`--animation none` to keep only transitions. `--autoplay` / `--no-autoplay`
+override a deck's `autoplay:` setting, and `--autoplay-hold SECONDS` sets the
+pause after each finished slide. `--compare A B` opens the interactive
+comparator on any
 two slide numbers, or dumps only that comparison when used with `--dump`.
 Comparison needs at least 40 columns in both modes. `--dump-step N` selects a
 reveal step for dumps; by default every dump shows the final build so no

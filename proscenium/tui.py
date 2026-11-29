@@ -178,7 +178,10 @@ class App:
                  transition: Optional[str] = None,
                  transition_time: Optional[str] = None,
                  animation: Optional[str] = None,
-                 animation_time: Optional[str] = None):
+                 animation_time: Optional[str] = None,
+                 animation_stagger: Optional[str] = None,
+                 autoplay: Optional[bool] = None,
+                 autoplay_hold: Optional[str] = None):
         self.path = path
         self.footer = footer
         self.math_italic = math_italic
@@ -227,6 +230,26 @@ class App:
                                                float(raw_animation_time or 0.55)))
         except (TypeError, ValueError):
             self.animation_time = 0.55
+        raw_stagger = animation_stagger or self.deck.meta.get(
+            "animation_stagger") or self.deck.meta.get("stagger")
+        try:
+            self.animation_stagger = max(0.0, min(
+                0.25, float(raw_stagger or 0.035)))
+        except (TypeError, ValueError):
+            self.animation_stagger = 0.035
+        raw_hold = autoplay_hold or self.deck.meta.get("autoplay_hold") \
+            or self.deck.meta.get("hold")
+        try:
+            self.autoplay_hold = max(0.3, min(12.0,
+                                            float(raw_hold or 2.0)))
+        except (TypeError, ValueError):
+            self.autoplay_hold = 2.0
+        if autoplay is None:
+            autoplay = str(self.deck.meta.get("autoplay") or "false").strip(
+            ).lower() not in ("false", "no", "off", "0")
+        self.autoplay = bool(autoplay)
+        self.anim_done: Optional[float] = None
+        self._hold_until: Optional[float] = None
         self.anim: Optional[dict] = None
         self.last_frame: Optional[list[Text]] = None
         self.last_placements: list[Placement] = []
@@ -297,6 +320,8 @@ class App:
         self.pane_steps = [0, 0]
         self.reveal_step = 0
         self.anim = None
+        self.anim_done = None
+        self._hold_until = None
         self.rebuild()
         self.flash = "reloaded"
         self.flash_until = time.monotonic() + 1.2
@@ -374,12 +399,84 @@ class App:
                or slide.options.get("anim") or self.animation_name)
         return normalize_animation(raw)
 
+    def _animation_time_for(self, index: int) -> float:
+        slide = self.deck.slides[index]
+        raw = (slide.options.get("animation_time")
+               or slide.options.get("time") or self.animation_time)
+        try:
+            return max(0.1, min(4.0, float(raw)))
+        except (TypeError, ValueError):
+            return self.animation_time
+
+    def _stagger_for(self, index: int) -> float:
+        slide = self.deck.slides[index]
+        raw = (slide.options.get("animation_stagger")
+               or slide.options.get("stagger")
+               or slide.options.get("gap") or self.animation_stagger)
+        try:
+            return max(0.0, min(0.25, float(raw)))
+        except (TypeError, ValueError):
+            return self.animation_stagger
+
+    def _hold_for(self, index: int, step: int) -> float:
+        raw = self.deck.slides[index].options.get("hold")
+        hold = self.autoplay_hold
+        if raw is not None:
+            try:
+                hold = max(0.3, min(12.0, float(raw)))
+            except (TypeError, ValueError):
+                pass
+        # Intermediate reveal builds are beats, not full pauses.  The final
+        # state of a slide gets the authored hold.
+        return hold * 0.55 if step < self._steps_for(index) else hold
+
+    def has_next(self) -> bool:
+        """True while another reveal step or another slide awaits."""
+
+        if self.compare:
+            return False
+        index = self._current_index()
+        return (self._current_step() < self._steps_for(index)
+                or index < len(self.deck.slides) - 1)
+
+    def auto_tick(self) -> bool:
+        """Advance the self-running show when its hold expires.
+
+        Returns ``True`` when the stage changed, so the caller can repaint.
+        """
+
+        if not self.autoplay or self.mode != "slide" or self.blank:
+            return False
+        if self.anim is not None:
+            self.anim_done = None
+            self._hold_until = None
+            return False
+        now = time.monotonic()
+        if self.anim_done is None:
+            self.anim_done = now
+            self._hold_until = None
+        if self._hold_until is None:
+            self._hold_until = now + self._hold_for(
+                self._current_index(), self._current_step())
+        if now < self._hold_until:
+            return False
+        self._hold_until = None
+        self.anim_done = None
+        if not self.has_next():
+            self.autoplay = False
+            self.set_flash("show complete — press v to replay", 3.0)
+            return True
+        self.advance()
+        return True
+
     def start_transition(self, old: Optional[list[Text]] = None,
                          old_placements: Optional[list[Placement]] = None,
                          reveal: bool = False,
                          index: Optional[int] = None) -> None:
         target = self._current_index() if index is None else index
         anim_kind = self._animation_for(target)
+        self.anim_done = None
+        self._hold_until = None
         if self.animate and anim_kind != "none":
             if old is None:
                 old, old_placements = self.capture()
@@ -388,9 +485,11 @@ class App:
                 "old": list(old),
                 "old_placements": list(old_placements or []),
                 "start": time.monotonic(),
-                "duration": self.animation_time * (0.6 if reveal else 1.0),
+                "duration": self._animation_time_for(target) * (
+                    0.65 if reveal else 1.0),
                 "reveal": reveal,
                 "kind": anim_kind,
+                "stagger": self._stagger_for(target),
             }
             return
         kind = self._transition_for(target)
@@ -591,6 +690,7 @@ class App:
                 self.compare_indices = [self.index, min(n - 1, self.index + 1)]
                 self.pane_steps = [self.reveal_step, 0]
                 self.reveal_step = 0
+                self.autoplay = False
             self.compare = not self.compare
             self.compare_focus = 0
             self.anim = None
@@ -612,6 +712,17 @@ class App:
             self.animate = not self.animate
             self.anim = None
             self.set_flash(f"motion: {'on' if self.animate else 'off'}")
+            return None
+        if key == "v":
+            if not self.autoplay and self.compare:
+                self.set_flash("autoplay needs single-slide view")
+                return None
+            self.autoplay = not self.autoplay
+            self.anim_done = None
+            self._hold_until = None
+            if self.autoplay and not self.has_next():
+                self._jump(0)
+            self.set_flash(f"autoplay: {'on' if self.autoplay else 'off'}")
             return None
         if key in ("[", "]"):
             # In compare view these jump the focused pane; otherwise the
@@ -673,6 +784,7 @@ class App:
                 self.theme, self.size[0], self.size[1],
                 self.anim["old_placements"], placements,
                 reveal=self.anim["reveal"],
+                stagger=self.anim.get("stagger", 0.0),
             )
             self.frame_placements = places
             return lines
@@ -933,19 +1045,26 @@ def run(path: str, theme: Optional[str] = None, footer: bool = True,
         transition_time: Optional[str] = None,
         compare: Optional[tuple[int, int]] = None,
         animation: Optional[str] = None,
-        animation_time: Optional[str] = None) -> int:
+        animation_time: Optional[str] = None,
+        animation_stagger: Optional[str] = None,
+        autoplay: Optional[bool] = None,
+        autoplay_hold: Optional[str] = None) -> int:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return dump(path, theme, footer, size=size, math_italic=math_italic,
                     math_engine=math_engine, width_setting=width_setting,
                     fit=fit, transition=transition,
                     transition_time=transition_time, compare=compare,
-                    animation=animation, animation_time=animation_time)
+                    animation=animation, animation_time=animation_time,
+                    animation_stagger=animation_stagger, autoplay=autoplay,
+                    autoplay_hold=autoplay_hold)
     cell_size, graphics = query_terminal()
     app = App(path, theme, footer, math_italic=math_italic,
               cell_size=cell_size, graphics=graphics, math_engine=math_engine,
               width_setting=width_setting, fit=fit, transition=transition,
               transition_time=transition_time, animation=animation,
-              animation_time=animation_time)
+              animation_time=animation_time,
+              animation_stagger=animation_stagger, autoplay=autoplay,
+              autoplay_hold=autoplay_hold)
     if compare and app.size[0] >= 40:
         app.compare = True
         app.compare_indices = [max(0, min(len(app.deck.slides) - 1, i))
@@ -984,9 +1103,11 @@ def run(path: str, theme: Optional[str] = None, footer: bool = True,
                 app.last_frame = frame
                 app.last_placements = placements
                 dirty = False
-            keys = reader.poll(0.03 if app.anim else 0.20)
+            keys = reader.poll(0.03 if (app.anim or app.autoplay) else 0.20)
             if not keys:
                 if app.anim:
+                    dirty = True
+                if app.auto_tick():
                     dirty = True
                 if app.check_reload():
                     dirty = True
@@ -1023,7 +1144,10 @@ def dump(path: str, theme: Optional[str] = None, footer: bool = True,
          compare: Optional[tuple[int, int]] = None,
          step: Optional[int] = None,
          animation: Optional[str] = None,
-         animation_time: Optional[str] = None) -> int:
+         animation_time: Optional[str] = None,
+         animation_stagger: Optional[str] = None,
+         autoplay: Optional[bool] = None,
+         autoplay_hold: Optional[str] = None) -> int:
     with open(path, "r", encoding="utf-8") as fh:
         text = fh.read()
     stem = os.path.splitext(os.path.basename(path))[0]

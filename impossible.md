@@ -3,80 +3,104 @@ title: IMPOSSIBLE
 author: Atom Moss Studios
 theme: midnight
 transition: fade
-transition_time: 0.18
+transition_time: 0.24
 animation: none
+animation_stagger: 0.05
+autoplay: true
+hold: 2.6
 ---
 
-@slide layout=title animation=type animation_time=1.1
+@slide layout=title animation=type time=2.4 stagger=0.02
 
 # IMPOSSIBLE
 
-Things a terminal should not be able to do.
+A terminal should not be able to do this.
 
-A live demo made of nothing but characters, cached PNGs and stubbornness.
-No browser. No slide app. No video.
+No browser. No canvas. No video. No slide app.
+
+One Markdown file, one Python process, one very stubborn renderer.
 
 @notes
-Press space. Every character you see is painted by the terminal in real time.
+This show runs itself. Press v at any time to take the controls back.
 @qnotes
 
 ---
 
-@slide animation=draw animation_time=0.8
+@slide layout=section animation=draw time=1.8 stagger=0.08
 
-## A frame drawn one column at a time
+## ACT I
 
-The bright edge is a cursor. The rest is Rich text with every style span still
-attached — nothing is pre-rendered into an image.
+# The impossible is a prop
 
-@border style=double title="drawn, not printed"
+Watch the frame. Every entrance you are about to see is a pure transform on
+finished Rich text — no pre-rendered video, no pixel buffer, no cheating.
+
+---
+
+@slide animation=pop time=1.5 stagger=0.07
+
+## What the terminal was told it could never do
+
+@reveal items
+
+- render real LaTeX as a live, cached image
+- draw a pie chart out of Braille dots
+- fly a PNG across the frame at sixty frames a second
+- split the stage into two independent cameras
+- type an entire slide while you watch it happen
+
+---
+
+@slide animation=draw time=2.0 stagger=0.09
+
+## A frame is a canvas
+
+@border style=double title="one rendered frame"
 
 | 01 | 02 | 03 | 04 | 05 | 06 | 07 |
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | ⇢  | ⇢  | ⇢  | ⇢  | ⇢  | ⇢  | ⇢  |
+| ▒  | ▓  | █  | ▓  | ▒  | ░  | ·  |
 
 @qborder
 
+Every glyph knows its colour. Every cell knows its neighbour. That is enough
+to build a stage.
+
 ---
 
-@slide animation=type animation_time=0.9
+@slide animation=type time=2.4 stagger=0.01
 
-## This whole slide is being typed
-
-Not a status line. Not a one-line gimmick. Every heading, table cell and code
-token is revealed character by character, in reading order.
+## This slide is being typed in front of you
 
 ```python
-for character in slide:
-    terminal.paint(character)
+while stage.alive:
+    frame = renderer.render(slide)
+    frame = typewriter(frame, speed="character")
+    terminal.paint(frame)
 ```
 
-The cursor blinks between strokes, then vanishes when the last glyph lands.
+Not a status line. Not a one-line gimmick. Every heading, table cell and code
+token arrives one character at a time, with a cursor that blinks between beats.
 
 ---
 
-@slide animation=slide animation_time=0.7
+@slide animation=slide-right time=1.8 stagger=0.07
 
-## Objects arrive from off-stage
-
-Press space and watch each object glide in. These are reveal builds, so the
-stage stays put while only the new object moves.
+## Objects do not appear. They enter.
 
 @reveal items
 
-- a bullet slides in from the left
-- the next one follows, independently
-- columns, frames and images can do the same
-- nothing is cropped to fake the motion
+- a heading arrives from the left
+- a chart rises from below the fold
+- an image flies in from the right
+- a formula blooms from the centre
 
-@notes
-The animation is a pure transform on the finished Rich frame. Build keys keep
-unchanged rows exactly where they are.
-@qnotes
+unchanged objects stay exactly where they are — the stage never jumps.
 
 ---
 
-@slide animation=rise animation_time=0.85
+@slide animation=rise time=1.9 stagger=0.06
 
 ## Charts rise from below the fold
 
@@ -89,14 +113,14 @@ unchanged rows exactly where they are.
 | draw         | 6     | 9     |
 | spark        | 11    | 14    |
 
-The bars are eighth-block glyphs. The motion is a rigid frame translation with
-cubic easing.
+Eighth-block bars, cubic easing, and a per-row cascade. No image protocol
+needed.
 
 ---
 
-@slide animation=grow animation_time=0.8
+@slide animation=grow time=2.1 stagger=0.07
 
-## A pie chart blooming from the centre
+## A pie chart blooms from the centre
 
 @chart type=pie title="Where the time goes" caption="a complete 100x30 frame"
 
@@ -107,11 +131,12 @@ cubic easing.
 | composition  | 18    |
 | painting     | 12    |
 
-Braille dots give each slice a smooth ring. No graphics protocol required.
+Braille rings expand outward like a camera pushing in. The centre moves first;
+the edges settle last.
 
 ---
 
-@slide animation=draw animation_time=0.95
+@slide animation=draw time=2.2 stagger=0.05
 
 ## Mathematics, revealed stroke by stroke
 
@@ -122,11 +147,11 @@ $$
 $$
 
 With Tectonic and Kitty graphics this is a real LaTeX image. Here it is the
-built-in Unicode typesetter — same frame, same animation.
+built-in Unicode typesetter — same frame, same animation, same gasp.
 
 ---
 
-@slide animation=spark animation_time=0.9
+@slide animation=spark time=2.0 stagger=0.06
 
 ## A table, cell by cell
 
@@ -139,22 +164,23 @@ built-in Unicode typesetter — same frame, same animation.
 | braille    | ✓      | ✓      | ✓      |
 | Kitty PNG  | —      | ✓      | ✓      |
 
-The spark effect uses a stable per-cell order, so replays look identical.
+The spark order is deterministic. Replay the show and every cell pops in the
+same sequence.
 
 ---
 
-@slide animation=slide-right animation_time=0.8
+@slide animation=slide-right time=1.9 stagger=0.04
 
 ## Images fly in from the right
 
-@image assets/demo.png width=38 caption="a real PNG, placed inside the text frame"
+@image assets/demo.png width=42 caption="a real PNG, placed inside the text frame"
 
 In a Kitty terminal the placement itself travels with the frame. Everywhere
 else the proportional placeholder box moves instead. Same deck, same syntax.
 
 ---
 
-@slide animation=pop animation_time=0.7
+@slide animation=pop time=1.7 stagger=0.06
 
 ## Columns that snap into place
 
@@ -176,36 +202,19 @@ else the proportional placeholder box moves instead. Same deck, same syntax.
 
 ---
 
-@slide layout=section animation=grow transition=wipe animation_time=0.6
+@slide layout=title animation=fade time=1.8 hold=3.6
 
-## INTERMISSION
+# INTERMISSION
 
 Still plain text. Still one file.
 
----
-
-@slide animation=type animation_time=0.75
-
-## Wait — that was real math?
-
-Display formulas are compiled by Tectonic, rasterised by Poppler and painted
-with the Kitty graphics protocol. The cache lives in
-`~/.cache/proscenium/latex`.
-
-$$
-\begin{aligned}
-\nabla \cdot \mathbf{E} &= \frac{\rho}{\varepsilon_0} \\
-\nabla \cdot \mathbf{B} &= 0
-\end{aligned}
-$$
-
-No Tectonic? The Unicode fallback draws the same operator spacing with `⌠⎮⌡`.
+Somebody is about to ask how this is possible.
 
 ---
 
-@slide animation=draw animation_time=0.8
+@slide animation=drop time=1.7 stagger=0.05
 
-## Compare any two slides in one frame
+## Two cameras, one terminal
 
 Press `c` to split the stage. `tab` switches panes; `x` swaps them. Each pane
 keeps its own scroll position and reveal step.
@@ -215,31 +224,28 @@ keeps its own scroll position and reveal step.
 | `c`     | open or close compare view   |
 | `tab`   | focus the other pane         |
 | `x`     | swap panes                   |
-| `1…9`   | jump to a slide              |
+| `v`     | hand the show back to you    |
 
 Start anywhere with `proscenium impossible.md --compare 5 9`.
 
 ---
 
-@slide animation=spark animation_time=0.8
+@slide animation=spark time=2.3 stagger=0.08
 
-## It is all one Markdown file
+## The stage itself is a signal
 
-```markdown
-@slide layout=title animation=type
-@reveal items
-@chart type=pie title="Where the time goes"
-@anim slide-right
-@image assets/demo.png width=38
-@qnotes
+```text
+▁▁▁▂▃▄▅▆▇███▇▆▅▄▃▂▁▁▁▂▃▄▅▆▇█████▇▆▅▄▃▂▁▁▁▂▃▄▅▆▇███████
+▂▄▆█▓▒░  EVERY CELL IS A PIXEL  ░▒▓█▆▄▂▄▆█▓▒░  EVERY PIXEL IS TEXT  ░▒▓█▆▄▂
+▁▁▁▂▃▄▅▆▇███▇▆▅▄▃▂▁▁▁▂▃▄▅▆▇█████▇▆▅▄▃▂▁▁▁▂▃▄▅▆▇███████
 ```
 
-Directives read like stage directions. The old `<!-- ... -->` comments and
-`<uv ...>` tags still work, so existing decks keep rendering.
+Twelve thousand cells, each one a character you can copy, search and diff.
+That is the whole trick.
 
 ---
 
-@slide layout=title animation=fade animation_time=0.7
+@slide layout=title animation=type time=2.6 hold=4.5
 
 # YOUR TURN
 
@@ -248,7 +254,8 @@ pip install git+https://github.com/atommossstudios/proscenium.git
 proscenium impossible.md
 ```
 
-Press `?` for every key. Press `s` for the speaker notes you just watched.
+The show will run itself. Press `v` to take the controls. Press `?` for every
+key. Press `s` for the notes you just watched.
 
 @notes
 If you only remember one command: `proscenium impossible.md`. Thank you.

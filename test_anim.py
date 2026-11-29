@@ -158,3 +158,79 @@ def test_app_starts_entrance_animation(tmp_path) -> None:  # noqa: ANN001
     assert app.anim is not None
     assert app.anim["mode"] == "animation"
     assert app.anim["kind"] == "type"
+
+
+def test_stagger_cascades_rows() -> None:
+    old = [Text(" " * 20) for _ in range(6)]
+    new = [Text("abcdefghij" + " " * 10) for _ in range(6)]
+    early, _ = animate_frame(old, new, 0.35, "draw", THEME, 20, 6,
+                             stagger=0.08)
+    reveals = [len(line.plain.rstrip()) for line in early]
+    assert reveals[0] > reveals[-1]
+    assert reveals[-1] == 0
+    done, _ = animate_frame(old, new, 1.0, "draw", THEME, 20, 6,
+                            stagger=0.08)
+    assert [line.plain for line in done] == [line.plain for line in new]
+
+
+def test_stagger_directives_and_cli() -> None:
+    deck = parse_deck("@glide time=1.2 stagger=0.06\n\n# Hi\n", "t")
+    assert deck.slides[0].options["animation"] == "slide"
+    assert deck.slides[0].options["animation_time"] == "1.2"
+    assert deck.slides[0].options["animation_stagger"] == "0.06"
+    deck = parse_deck("@slide animation=pop stagger=0.05\n\n# Hi\n", "t")
+    assert deck.slides[0].options["stagger"] == "0.05"
+    args = build_parser().parse_args([
+        "deck.md", "--animation-stagger", "0.09", "--autoplay",
+        "--autoplay-hold", "2.5"])
+    assert args.animation_stagger == "0.09"
+    assert args.autoplay is True
+    assert args.autoplay_hold == "2.5"
+    args = build_parser().parse_args(["deck.md", "--no-autoplay"])
+    assert args.autoplay is False
+
+
+def test_autoplay_waits_for_hold_then_advances(tmp_path, monkeypatch) -> None:  # noqa: ANN001
+    import proscenium.tui as tui
+
+    deck = tmp_path / "deck.md"
+    deck.write_text("# One\n\n---\n\n# Two\n", encoding="utf-8")
+    app = tui.App(str(deck), size=(80, 24), graphics=False,
+                  math_engine="unicode", autoplay=True, autoplay_hold="0.4")
+    app.animate = False
+    clock = [100.0]
+    monkeypatch.setattr(tui.time, "monotonic", lambda: clock[0])
+    assert app.auto_tick() is False  # first tick records the finished frame
+    assert app.anim_done == 100.0
+    clock[0] = 100.3
+    assert app.auto_tick() is False
+    assert app.index == 0
+    clock[0] = 100.5
+    assert app.auto_tick() is True
+    assert app.index == 1
+    clock[0] = 102.0
+    assert app.auto_tick() is False  # the new slide starts its own hold
+    clock[0] = 104.5
+    assert app.auto_tick() is True
+    assert app.autoplay is False
+
+
+def test_autoplay_v_toggle_and_reveal_steps(tmp_path) -> None:  # noqa: ANN001
+    from proscenium.tui import App
+
+    deck = tmp_path / "deck.md"
+    deck.write_text("# One\n\n@reveal items\n\n- a\n- b\n\n---\n\n# Two\n",
+                    encoding="utf-8")
+    app = App(str(deck), size=(80, 24), graphics=False,
+              math_engine="unicode")
+    assert app._steps_for(0) == 2
+    assert app.has_next() is True
+    app._set_step(2)
+    assert app.has_next() is True
+    app._jump(1)
+    assert app.has_next() is False
+    app.handle("v")
+    assert app.autoplay is True
+    assert app.index == 0  # a finished show restarts from the top
+    app.handle("v")
+    assert app.autoplay is False
